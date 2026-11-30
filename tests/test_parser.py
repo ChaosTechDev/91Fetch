@@ -92,3 +92,71 @@ def test_first_listing_page_preserves_category_and_gets_cache_buster():
     assert "viewtype=basic" in fresh
     assert "page=" not in fresh
     assert "_vkb=" in fresh
+
+
+def test_video_page_title_comes_from_videodetails_h4():
+    """2026 改版后的真实结构：没有 h1，<title> 只有站名，h2 是分享框。"""
+    html = """
+    <html><head><title>91porn</title></head><body>
+    <div id="videodetails" class="videodetails-yakov">
+      <h4 class="login_register_header" align="left"><img src="images/91.png">
+        真实视频标题
+      </h4>
+    </div>
+    <h2>Link</h2><h2>Embed</h2><h2>Social</h2>
+    </body></html>
+    """
+    item = parse_video_page(html, "https://example.test/view_video.php?viewkey=abc", VideoItem("u", "abc"), CONFIG)
+    assert item.title == "真实视频标题"
+
+
+def test_clean_card_title_strips_hd_badge_and_duration():
+    from viewkey_batch.parser import clean_card_title
+
+    assert clean_card_title("HD 00:02:45 这样的标题") == "这样的标题"
+    assert clean_card_title("00:12:34 只有时长") == "只有时长"
+    assert clean_card_title("超清 12:34 中文徽章") == "中文徽章"
+    assert clean_card_title("HD 91 00:02:07 [原创] 真实标题") == "真实标题"
+    assert clean_card_title("91 00:03:05 [原创] 没有徽章的版本") == "没有徽章的版本"
+    assert clean_card_title("HD 91 00:04:05 （原创）全角括号") == "全角括号"
+    assert clean_card_title("HD video") == "HD video", "没有时长的正常标题不能误伤"
+    assert clean_card_title("普通标题") == "普通标题"
+    assert clean_card_title("") == ""
+
+
+def test_listing_card_titles_are_cleaned():
+    html = '<div class="well"><a href="/view_video.php?viewkey=abc"><span class="video-title">HD 00:02:45 真实标题</span></a></div>'
+    items = parse_listing(html, "https://example.test/v.php", CONFIG)
+    assert items[0].title == "真实标题"
+
+
+def test_video_page_keeps_listing_title_when_title_is_only_brand():
+    """详情页 <title> 只剩站名时，保留列表卡片的真实标题（文件名靠它）。"""
+    config = SiteConfig(base_url="https://91porn.com", category_urls={}, author_url="")
+    item = VideoItem("u", "abc", title="列表里的真实标题")
+    html = "<html><head><title>91porn</title></head><body></body></html>"
+
+    item = parse_video_page(html, "https://91porn.com/view_video.php?viewkey=abc", item, config)
+
+    assert item.title == "列表里的真实标题"
+
+
+def test_video_page_h1_title_wins():
+    config = SiteConfig(base_url="https://91porn.com", category_urls={}, author_url="")
+    item = VideoItem("u", "abc", title="列表标题")
+    html = "<html><head><title>91porn</title></head><body><h1>详情页真标题</h1></body></html>"
+
+    item = parse_video_page(html, "https://91porn.com/view_video.php?viewkey=abc", item, config)
+
+    assert item.title == "详情页真标题"
+
+
+def test_video_page_brand_title_fills_empty_listing_title():
+    """列表也没标题时才落回站名，保持原有兜底行为。"""
+    config = SiteConfig(base_url="https://91porn.com", category_urls={}, author_url="")
+    item = VideoItem("u", "abc")
+    html = "<html><head><title>91porn</title></head><body></body></html>"
+
+    item = parse_video_page(html, "https://91porn.com/view_video.php?viewkey=abc", item, config)
+
+    assert item.title == "91porn"
