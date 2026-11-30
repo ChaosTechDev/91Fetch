@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "91fetch"
-version = "1.1.5"
+version = "1.1.16"
 description = "Web UI for browsing and batch-downloading 91porn viewkey videos"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -15,7 +15,6 @@ keywords = [
   "m3u8-downloader",
   "hls-downloader",
   "batch-downloader",
-  "yt-dlp",
   "fastapi",
 ]
 requires-python = ">=3.11"
@@ -34,9 +33,14 @@ dependencies = [
   "httpx[brotli,http2]>=0.27.2",
   "typer>=0.12.5",
   "rich>=13.8.1",
-  "yt-dlp>=2025.1.15",
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.34.0",
+  # HLS 分片 AES-128 解密（yt-dlp 把站点域名拉黑了，下载引擎已换自研实现）
+  "pycryptodome>=3.20.0",
+  # Cloudflare 托管验证自动过验证（Camoufox 反检测浏览器；首次使用需 scrapling install）
+  "scrapling[all]>=0.5.2",
+  # 自带 ffmpeg：HLS 站点（91pinse 系）的 MPEG-TS 分片要转成 MP4
+  "imageio-ffmpeg>=0.5.1",
 ]
 
 [project.optional-dependencies]

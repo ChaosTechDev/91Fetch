@@ -8,10 +8,15 @@ import logging
 import typer
 from rich.console import Console
 
+from . import clearance
 from .crawler import Crawler, append_manifest
 from .downloader import BatchDownloader
 from .http import build_client, load_cookies
 from .models import SiteConfig, VideoItem
+
+
+# 未显式传 Cookie 文件时，自动过验证的结果统一存这里
+CLEARANCE_STORE = Path("downloads/cookies.txt")
 
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -69,6 +74,7 @@ def crawl(
     """遍历分类、作者或任意列表 URL，生成 JSONL 下载清单。"""
     setup(verbose)
     config = SiteConfig.load(config_path)
+    clearance.install(cookies or CLEARANCE_STORE)
     start = source_url(config, category, author, url)
     existing = {item.identity for item in read_manifest(manifest)}
     added = 0
@@ -106,6 +112,7 @@ def download(
         raise typer.BadParameter(f"清单不存在或为空: {manifest}")
     if refresh:
         config = SiteConfig.load(config_path)
+        clearance.install(cookies or CLEARANCE_STORE)
         with build_client(config, load_cookies(cookies)) as client:
             crawler = Crawler(client, config)
             items = [crawler.resolve(item, prefer_hd=hd) for item in items]
@@ -137,6 +144,7 @@ def run_all(
     """抓取并立即下载，不保留重复任务。"""
     setup(verbose)
     config = SiteConfig.load(config_path)
+    clearance.install(cookies_json or cookies_txt or CLEARANCE_STORE)
     start = source_url(config, category, author, url)
     manifest = Path("downloads/manifest.jsonl")
     existing = {item.identity: item for item in read_manifest(manifest)}

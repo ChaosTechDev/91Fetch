@@ -1,4 +1,5 @@
 import httpx
+import pytest
 import respx
 
 from viewkey_batch.crawler import Crawler, to_hd_url
@@ -70,11 +71,28 @@ def test_resolve_prefer_hd_falls_back_to_normal_page():
         return_value=httpx.Response(404, text="not found")
     )
     normal_route = respx.get("https://example.test/view_video.php?viewkey=abc").mock(
-        return_value=httpx.Response(200, text="<h1>普通标题</h1>")
+        return_value=httpx.Response(
+            200,
+            text='<html><body><h1>普通标题</h1><video src="https://cdn.example.test/mp43/123.mp4"></video></body></html>',
+        )
     )
     with RateLimitedClient(fast_config(), {}) as client:
         item = Crawler(client, fast_config()).resolve(
             VideoItem("https://example.test/view_video.php?viewkey=abc", "abc"), prefer_hd=True
         )
     assert item.title == "普通标题"
+    assert item.stream_url.endswith("123.mp4")
     assert normal_route.call_count == 1
+
+
+@respx.mock
+def test_resolve_raises_when_page_has_no_stream():
+    """页面里解析不到视频地址必须当场报错，不能静默放行让下载层把 HTML 当媒体拉。"""
+    respx.get("https://example.test/view_video.php?viewkey=abc").mock(
+        return_value=httpx.Response(200, text="<html><head><title>验证页</title></head><body>shell</body></html>")
+    )
+    with RateLimitedClient(fast_config(), {}) as client:
+        with pytest.raises(RuntimeError, match="没有找到视频地址"):
+            Crawler(client, fast_config()).resolve(
+                VideoItem("https://example.test/view_video.php?viewkey=abc", "abc")
+            )
